@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BadgeCheck, Building2, CalendarClock, Check, CreditCard, GraduationCap, Handshake, Landmark, Receipt, Users, ExternalLink, Flame, HandCoins, Lightbulb, Pencil, Plus, Rocket, Snowflake, Trash2, TriangleAlert, Trophy, Undo2 } from 'lucide-react';
+import { ImportDebts } from './debts/ImportDebts';
+import { decodeImport, IMPORT_PREFIX } from '../lib/debtImport';
+import { ArrowLeft, BadgeCheck, ClipboardPaste, Building2, CalendarClock, Check, CreditCard, GraduationCap, Handshake, Landmark, Receipt, Users, ExternalLink, Flame, HandCoins, Lightbulb, Pencil, Plus, Rocket, Snowflake, Trash2, TriangleAlert, Trophy, Undo2 } from 'lucide-react';
 import { useData } from '../data/DataProvider';
 import { useToast } from '../data/toast';
 import { usePayDebt } from '../data/actions';
@@ -81,6 +83,7 @@ export default function Debts({ id }: { id?: string }) {
   const [form, setForm] = useState<{ open: boolean; editing?: Debt }>({ open: false });
   const [party, setParty] = useState<string | null>(null);
   const debt = id ? data.debts.find((d) => d.id === id) : undefined;
+  if (id?.startsWith(IMPORT_PREFIX)) return <ImportDebts param={id} />;
   return (
     <>
       {debt ? <DebtDetail debt={debt} onEdit={() => setForm({ open: true, editing: debt })} onSettled={setParty} />
@@ -115,7 +118,7 @@ function DebtList({ onNew, onSettled }: { onNew: () => void; onSettled: (n: stri
   if (!data.debts.length) {
     return (
       <div>
-        <PageHeader eyebrow="Sair do vermelho" title="Dívidas" subtitle="Cadastre o que você deve e acompanhe até quitar tudo" actions={<Button onClick={onNew}><Plus size={16} /> Nova dívida</Button>} />
+        <PageHeader eyebrow="Sair do vermelho" title="Dívidas" subtitle="Cadastre o que você deve e acompanhe até quitar tudo" actions={<><Button onClick={onNew}><Plus size={16} /> Nova dívida</Button><PasteImport /></>} />
         <Empty icon={<HandCoins size={28} />} title="Nenhuma dívida cadastrada" text="Coloque aqui acordos, faculdade, empréstimos, cartão atrasado… O Giro avisa os vencimentos, mostra quanto falta e qual atacar primeiro." action={<Button onClick={onNew}><Plus size={16} /> Cadastrar dívida</Button>} />
         <div className="mt-4"><ToolsCard /></div>
       </div>
@@ -124,7 +127,7 @@ function DebtList({ onNew, onSettled }: { onNew: () => void; onSettled: (n: stri
 
   return (
     <div>
-      <PageHeader eyebrow="Sair do vermelho" title="Dívidas" subtitle={free ? 'Tudo quitado!' : `${sum.open} em aberto · ${sum.settled} quitada${sum.settled === 1 ? '' : 's'}`} actions={<Button onClick={onNew}><Plus size={16} /> Nova dívida</Button>} />
+      <PageHeader eyebrow="Sair do vermelho" title="Dívidas" subtitle={free ? 'Tudo quitado!' : `${sum.open} em aberto · ${sum.settled} quitada${sum.settled === 1 ? '' : 's'}`} actions={<><Button onClick={onNew}><Plus size={16} /> Nova dívida</Button><PasteImport /></>} />
 
       <section className="tinted relative mb-5 overflow-hidden rounded-[2rem] p-6 md:p-8" style={{ '--tone': free ? '#16a34a' : sum.overdueAmount > 0 ? '#e11d48' : '#f97316' } as React.CSSProperties}>
         <span className="watermark text-white"><HandCoins size={170} strokeWidth={1.2} /></span>
@@ -353,5 +356,30 @@ function DebtForm({ open, editing, onClose }: { open: boolean; editing?: Debt; o
         <Field label="Observação"><Input value={f.notes} maxLength={200} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Ex.: protocolo do acordo, matrícula" /></Field>
       </div>
     </Modal>
+  );
+}
+
+/** "Importar lista": cola o código de importação (ou o link inteiro) e abre a tela de conferência. */
+function PasteImport() {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const go2 = () => {
+    const m = text.match(/importar\.[A-Za-z0-9_-]+/);
+    if (!m || !decodeImport(m[0])) { setErr('Código inválido. Copie o código inteiro (começa com "importar.").'); return; }
+    setOpen(false); setText(''); go('dividas', m[0]);
+  };
+  return (
+    <>
+      <Button variant="soft" onClick={() => { setOpen(true); setErr(null); }}><ClipboardPaste size={15} /> Importar lista</Button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Importar lista de dívidas" footer={<Button className="w-full" disabled={!text.trim()} onClick={go2}>Conferir</Button>}>
+        <div className="space-y-3">
+          <p className="text-sm text-slate-300">Cole aqui o código de importação (começa com <b className="text-white">importar.</b>). Você confere tudo antes de cadastrar.</p>
+          <textarea value={text} onChange={(e) => { setText(e.target.value); setErr(null); }} rows={5} aria-label="Código de importação"
+            className="w-full rounded-2xl border border-white/[.07] bg-[var(--field)] p-3 font-mono text-base text-white outline-none md:text-xs" placeholder="importar.eyJ2Ijox…" />
+          {err && <p role="alert" className="text-sm text-rose-300">{err}</p>}
+        </div>
+      </Modal>
+    </>
   );
 }
